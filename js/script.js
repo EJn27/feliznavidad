@@ -427,87 +427,65 @@ function nameArt(name) {
   grid.render(4, 7, 2, 900, $("letters"));
 }
 
-// Campanillas sintetizadas localmente. El audio solo se crea tras pulsar Sonido.
-let audio;
-let soundOn = false;
-function chime(notes) {
-  if (!soundOn) return;
-  notes.forEach((pitch, index) => {
-    const start = audio.currentTime + .15 * index;
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.frequency.value = pitch;
-    gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(.063, start + .015);
-    gain.gain.exponentialRampToValueAtTime(.0001, start + 1.35);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start(start);
-    oscillator.stop(start + 1.4);
-  });
-}
-
-$("sound").addEventListener("click", () => {
-  audio ??= new AudioContext();
-  soundOn = !soundOn;
-  $("sound").setAttribute("aria-pressed", String(soundOn));
-  if (soundOn) {
-    audio.resume();
-    chime([659, 784, 988]);
-  } else {
-    audio.close();
-    audio = null;
-  }
-});
-
-let paintScene;
+// Un único controlador mantiene la selección, el nombre y el reloj de la
+// secuencia. Las pistas pertenecen a la postal, no a cada personaje.
+const audioManager = new AudioManager();
+const selector = new PetSelector();
+const interactions = new PetInteractionManager();
+let paintScene = null;
 let startedAt = 0;
 let previous = 0;
 let finished = false;
 let recipient = "";
-let frame;
-let lastPaint = 0;
+let frame, lastPaint = 0;
+let coverNeedsResize = false;
+let resizeFrame;
 
 function finish() {
   if (finished) return;
   finished = true;
   $("ending").inert = false;
   $("ending").setAttribute("aria-hidden", "false");
-  if (document.activeElement === $("skip")) $("back").focus({ preventScroll: true });
+  if (document.activeElement === $("skip")) $("back").focus({preventScroll:true});
   $("skip").hidden = true;
-  $("status").textContent = "¡Feliz Navidad, " + recipient + "!";
-  chime([523, 659, 784, 1047]);
+  interactions.enable();
 }
 
 function render(now) {
+  audioManager.tick(now);
   const t = motion.matches ? 0 : now / 1000;
-  if ($("postcard").hidden) {
-    paintSky(t);
-    paintCover(t);
+  if (!paintScene) {
+    if (!motion.matches || !lastPaint) {
+      paintSky(t);
+      paintCover(t);
+      selector.preview(t);
+    }
     return;
   }
-  // Si el navegador queda bloqueado al subir las texturas, descontar solo
-  // esa pausa para no omitir trazos. La historia dura 14 s de tiempo activo.
-  if (!finished && lastPaint && now - lastPaint > 250) startedAt += now - lastPaint - 33;
-  const elapsed = motion.matches ? 14 : Math.max(finished ? 14 : 0, (now - startedAt) / 1000);
-  if (elapsed >= 14) finish();
-  else {
-    if (previous < 3.5 && elapsed >= 3.5) chime([988, 1319, 1568]);
-    if (previous < 8.6 && elapsed >= 8.6) chime([784, 1047]);
-    if (previous < 9.7 && elapsed >= 9.7) chime([659, 784, 988]);
+  if (selector.modal.open) selector.preview(t);
+  // Descontar bloqueos de carga para no saltar los trazos del contorno.
+  if (!finished && lastPaint && now - lastPaint > 250) startedAt += now-lastPaint-33;
+  const duration = paintScene.duration;
+  const elapsed = motion.matches ? duration : Math.max(previous,(now-startedAt)/1000);
+  if (elapsed >= duration) finish();
+  else paintScene.sounds(previous, elapsed);
+  if (!motion.matches || !lastPaint || interactions.active(now) || reducedReaction) {
+    paintScene(elapsed, lastPaint ? now-lastPaint : 0, now);
+    reducedReaction = motion.matches && interactions.active(now);
   }
-  paintScene(elapsed, lastPaint ? now - lastPaint : 0);
   previous = elapsed;
 }
 
+let reducedReaction = false;
 function animate(now) {
-  // La construcción sigue la frecuencia de pantalla. La nieve y los brillos
-  // en reposo solo necesitan unas 30 actualizaciones por segundo.
-  const building = !$("postcard").hidden && !finished;
-  if (!lastPaint || now - lastPaint >= (building ? 15 : 32)) {
+  const building = paintScene && !finished;
+  if (!lastPaint || now-lastPaint >= (building ? 15 : 32)) {
     render(now);
     lastPaint = now;
   }
-  if (!motion.matches) frame = requestAnimationFrame(animate);
+  if (!motion.matches || reducedReaction || !audioManager.music.paused) {
+    frame = requestAnimationFrame(animate);
+  }
 }
 
 function refresh() {
@@ -516,54 +494,79 @@ function refresh() {
   if (!document.hidden) animate(performance.now());
 }
 
+function begin(transition = 0) {
+  finished = reducedReaction = false;
+  interactions.reset();
+  $("ending").inert = true;
+  $("ending").setAttribute("aria-hidden","true");
+  $("skip").hidden = false;
+  $("skip").focus({preventScroll:true});
+  $("status").textContent = $("scene").getAttribute("aria-label");
+  previous = -transition;
+  startedAt = performance.now()+transition*1000;
+  refresh();
+}
+
+function changePet(mode) {
+  if (!paintScene || !finished || selector.mode === mode) return;
+  audioManager.quiet();
+  paintScene.change(mode,previous);
+  begin(1.4);
+}
+
+$("sound").addEventListener("click", () => {
+  audioManager.toggle();
+  refresh();
+});
+
 const field = $("name");
 field.addEventListener("input", () => field.setCustomValidity(""));
 $("form").addEventListener("submit", event => {
   event.preventDefault();
-  recipient = field.value.trim().replace(/\s+/g, " ");
+  recipient = field.value.trim().replace(/\s+/g," ");
   if (!recipient) {
     field.setCustomValidity("Escribe tu nombre para abrir la postal.");
     field.reportValidity();
     return;
   }
   field.blur();
+  selector.choose(selector.value);
   $("recipient").textContent = "¡Feliz Navidad, " + recipient + "!";
   $("welcome").hidden = true;
   $("postcard").hidden = false;
-  $("skip").hidden = false;
-  $("skip").focus({ preventScroll: true });
   nameArt(recipient);
   paintScene = buildScene();
-  finished = false;
-  previous = 0;
-  startedAt = performance.now();
-  chime([523, 659, 784]);
-  refresh();
+  audioManager.open();
+  begin();
 });
 
 $("skip").addEventListener("click", () => {
-  startedAt = performance.now() - 14000;
+  if (!paintScene || finished) return;
+  audioManager.quiet();
+  previous = paintScene.duration;
+  startedAt = performance.now()-previous*1000;
   finish();
   refresh();
 });
 
 $("back").addEventListener("click", () => {
+  audioManager.close();
+  interactions.reset();
   paintScene.dispose();
   paintScene = null;
+  finished = reducedReaction = false;
   $("postcard").hidden = true;
   $("welcome").hidden = false;
   $("ending").inert = true;
-  $("ending").setAttribute("aria-hidden", "true");
+  $("ending").setAttribute("aria-hidden","true");
   $("status").textContent = "";
   $("dedication").style.opacity = "0";
   if (coverNeedsResize) resizeCover();
-  field.focus({ preventScroll: true });
+  field.focus({preventScroll:true});
   field.select();
   refresh();
 });
 
-let coverNeedsResize = false;
-let resizeFrame;
 function resizeCover() {
   drawCity();
   paintSky = winterSky();
@@ -599,12 +602,17 @@ sceneObserver.observe($("scene"));
 // Un solo reloj. Una pestaña oculta no consume fotogramas ni pierde la historia.
 let hiddenAt;
 document.addEventListener("visibilitychange", () => {
+  audioManager.visibility(document.hidden);
   if (document.hidden) {
     hiddenAt = performance.now();
     cancelAnimationFrame(frame);
     cancelAnimationFrame(resizeFrame);
   } else {
-    if (paintScene && hiddenAt != null) startedAt += performance.now() - hiddenAt;
+    if (paintScene && hiddenAt != null) {
+      const pause = performance.now() - hiddenAt;
+      startedAt += pause;
+      interactions.resume(pause);
+    }
     hiddenAt = null;
     refresh();
   }

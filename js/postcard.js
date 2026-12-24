@@ -15,9 +15,15 @@ const outline = [
 ].join(" ");
 
 class ContourTracer {
-  constructor() {
+  constructor(path,pairedKind) {
     this.trace = surface(SIZE,SIZE);
-    this.points = samplePath(outline,3.4);
+    this.points = samplePath(path,3.4);
+    if (pairedKind) {
+      const pivot=pairedKind==="cat" ? 588 : 600;
+      for(const point of this.points) {
+        if(point[1]>712 && point[0]>pivot) point[0]=pivot+(point[0]-pivot)*.54;
+      }
+    }
     this.count = 0;
   }
   draw(ctx,t) {
@@ -165,8 +171,7 @@ class TextWriter {
     shadow.fillStyle=shade;
     shadow.fillRect(0,0,700,250);
     this.shadow=shadow.canvas;
-    this.heart=AsciiMatrix.fromText(" ** ** \n*@@*@@*\n*@@@@@*\n *@@@* \n  *@*  \n   *   ",
-      {"*":"#ff77ab","@":"#ffb1c9"}).render(6,6,2,900);
+    this.heart=heartStamp();
   }
   draw(ctx,t) {
     if(t<9.5) return;
@@ -208,19 +213,6 @@ class TextWriter {
   }
 }
 
-function meow(ctx,t) {
-  const opacity=pulse(t,8.45,8.75,9.21,9.56);
-  if(!opacity) return;
-  ctx.save();
-  ctx.globalAlpha=opacity;
-  ctx.font="bold 35px "+mono;
-  ctx.textAlign="center";
-  ctx.fillStyle="#fffafa";
-  ctx.shadowBlur=11;
-  ctx.shadowColor="#ff8baf";
-  ctx.fillText("mew!",716,363-(t-8.45)*31);
-  ctx.restore();
-}
 
 // El alto de la habitación es de 1000 unidades. El ancho sigue al viewport.
 // Cada objeto conserva su proporción, incluso en un cambio de orientación.
@@ -281,11 +273,11 @@ function place(ctx, box, draw) {
 // La onda se calcula una vez por encuadre en píxeles de destino. Cada
 // fotograma añade las celdas recorridas desde la posición de la estrella.
 class RoomWave {
-  constructor(room,ratio) {
-    const {w,h,tree,cat}=room.layout;
+  constructor(room,ratio,sequence) {
+    const {w,h,tree}=room.layout;
     const image=surface(w,h,ratio);
     room.draw(image,5);
-    place(image,cat,c=>room.pendulum(c,5));
+    sequence.ball(image,room,5);
     this.image=image.canvas;
     this.buffer=surface(image.canvas.width,image.canvas.height);
     this.index=0;
@@ -330,10 +322,11 @@ class RoomWave {
 function buildScene() {
   const canvas=$("scene");
   const ctx=canvas.getContext("2d",{alpha:false});
-  const art=new AsciiRenderer();
-  const cat=new CatAnimator(art);
+  const art=selector.art;
+  let sequence=new PetSequence(selector.mode);
+  let dissolve=null, keepRoom=false, roomOffset=0;
   const writer=new TextWriter();
-  let tracer, coat, wave, layout, room, ratio, lastSize, ambient;
+  let wave, layout, room, ratio, lastSize, ambient;
   let lastRoomTime=-1;
   let detail=1, average=24, lastTime=0;
 
@@ -343,6 +336,8 @@ function buildScene() {
     if (!width || !height || key===lastSize) return false;
     lastSize=key;
     layout=calculateSceneLayout(width,height);
+    sequence.poses=petPoses(layout,sequence.mode);
+    interactions.arrange(layout,sequence.poses);
     // La alta densidad de una pantalla de teléfono no implica triplicar
     // el área dibujada. El límite afecta al destino, nunca al atlas del gato.
     const dpr=Math.min(Math.max(1,devicePixelRatio),2.1,Math.sqrt(1890000/(width*height)));
@@ -364,7 +359,7 @@ function buildScene() {
   }
   resize();
 
-  function paint(t,delta) {
+  function paint(t,delta,now) {
     if(t>=5 && lastTime>=5 && delta>8 && delta<180) {
       average+=.045*(delta-average);
       // Se reducen primero copos, motas y chispas. La animación de la cara
@@ -372,63 +367,63 @@ function buildScene() {
       detail=1-.54*span(average,34,53);
     }
     lastTime=t;
-    const {w,h,cat:pose,message,feet}=layout;
-    if(t<5) ctx.clearRect(0,0,w,h);
-    if(t>=5) {
+    const {w,h,message,feet}=layout;
+    const story=t-(sequence.duration-14);
+    const roomTime=t+roomOffset;
+    if(!keepRoom && t<5) ctx.clearRect(0,0,w,h);
+    if(keepRoom || t>=5) {
       wave=null;
       // Las variaciones ambientales son lentas. Componerlas por separado
       // deja libre el reloj principal para la cara, la pata y la escritura.
-      if(t-lastRoomTime >= .045+(1-detail)*.105 || t<lastRoomTime) {
-        room.draw(ambient,t,detail);
-        lastRoomTime=t;
+      if(roomTime-lastRoomTime >= .045+(1-detail)*.105 || roomTime<lastRoomTime) {
+        room.draw(ambient,roomTime,detail);
+        lastRoomTime=roomTime;
       }
       ctx.save();
       ctx.resetTransform();
       ctx.drawImage(ambient.canvas,0,0);
       ctx.restore();
     } else if(t>=3.5) {
-      wave??=new RoomWave(room,ratio);
+      wave??=new RoomWave(room,ratio,sequence);
       wave.draw(ctx,layout,t);
     }
-    place(ctx,pose,c=>{
-      if(t<3.5) {
-        tracer??=new ContourTracer();
-        if(t>2.5) {
-          coat??=new Reveal(target=>cat.draw(target,3.5));
-          coat.draw(c,t-2.5);
-        }
-        tracer.draw(c,t);
-        return;
-      }
-      tracer=coat=null;
-      if(t>=5) room.pendulum(c,t);
-      cat.draw(c,t);
-      if(t>=5) {
-        c.save();
-        c.globalCompositeOperation="lighter";
-        glow(c,216,519,108,"#a4caff",.066);
-        glow(c,605,523,128,"#ffb04f",.077+.015*Math.sin(t*2));
-        glow(c,593,774,120,"#ff8422",.11);
-        glow(c,419,355,135,"#ffdf80",.059*span(t,9.8,11.5));
-        c.restore();
-      }
-      meow(c,t);
-      writer.hearts(c,t);
-    });
-    if(t>=5) room.motes(ctx,t,detail);
-    if(t>=9.5) place(ctx,message,c=>writer.draw(c,t));
-    if(t<13.2 || !finished || $("dedication").style.opacity!=="1") {
-      $("dedication").style.opacity=String(span(t,11.68,13.12));
+    if(t<0 && dissolve) {
+      dissolve.draw(ctx,layout,t+1.4);
+      $("dedication").style.opacity=String(1-span(t,-1.4,-.88));
+      ctx.save();
+      ctx.globalAlpha=1-span(t,-1.4,-.8);
+      place(ctx,message,c=>c.drawImage(writer.ink.canvas,0,0,SIZE,229));
+      ctx.restore();
+      return;
     }
-    if(t>11.68&&t<14) {
+    dissolve=null;
+    sequence.draw(ctx,t,room,now,writer,t>=5);
+    if(t>=5) room.motes(ctx,roomTime,detail);
+    if(story>=9.5) place(ctx,message,c=>writer.draw(c,story));
+    if(story<13.2 || $("dedication").style.opacity!=="1") {
+      $("dedication").style.opacity=String(span(story,11.68,13.12));
+    }
+    if(story>11.68&&story<14) {
       const range=Math.min(w*.38,368);
-      const x=w/2+range*(2*span(t,11.68,13.75)-1);
-      glimmer(ctx,x,feet+17,11,"#ffdb82",pulse(t,11.68,12,13.24,13.9));
+      const x=w/2+range*(2*span(story,11.68,13.75)-1);
+      glimmer(ctx,x,feet+17,11,"#ffdb82",pulse(story,11.68,12,13.24,13.9));
     }
   }
+  paint.duration=sequence.duration;
+  paint.sounds=(from,to)=>sequence.sounds(from,to);
+  paint.change=(mode,elapsed)=>{
+    dissolve=motion.matches ? null : new PetDissolve(sequence,elapsed);
+    roomOffset+=elapsed+1.4;
+    keepRoom=true;
+    selector.choose(mode);
+    sequence=new PetSequence(mode);
+    sequence.poses=petPoses(layout,mode);
+    interactions.arrange(layout,sequence.poses);
+    paint.duration=sequence.duration;
+  };
   paint.resize=resize;
   paint.dispose=()=>{
-    room=wave=tracer=coat=ambient=null;
+    room=wave=dissolve=sequence=ambient=null;
     canvas.width=canvas.height=0;
     $("letters").width=$("letters").height=0;
     glints.clear();

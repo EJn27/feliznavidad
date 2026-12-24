@@ -8,6 +8,9 @@
   <link rel="stylesheet" href="css/style.css">
   <script defer src="js/ascii.js"></script>
   <script defer src="js/kitten.js"></script>
+  <script defer src="js/dog.js"></script>
+  <script defer src="js/pets.js"></script>
+  <script defer src="js/audio.js"></script>
   <script defer src="js/decor.js"></script>
   <script defer src="js/room.js"></script>
   <script defer src="js/postcard.js"></script>
@@ -57,7 +60,27 @@
           <input id="name" placeholder="Tu nombre" autocomplete="given-name"
             maxlength="28" required aria-describedby="prompt" spellcheck="false">
         </label>
-        <button class="primary" type="submit">
+        <fieldset id="companions">
+          <legend id="choice-title">Elige tu compañero navideño</legend>
+          <div class="choices">
+            <label class="choice">
+              <input type="radio" name="pet" value="cat" checked>
+              <canvas width="210" height="154" id="mini-cat" aria-hidden="true"></canvas>
+              <span>Gatito</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="pet" value="dog">
+              <canvas width="210" height="154" id="mini-dog" aria-hidden="true"></canvas>
+              <span>Perrito</span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="pet" value="both">
+              <canvas width="280" height="154" id="mini-both" aria-hidden="true"></canvas>
+              <span>Ambos</span>
+            </label>
+          </div>
+        </fieldset>
+        <button class="primary" id="open-card" type="submit">
           Abrir postal
           <svg viewBox="0 0 18 18" aria-hidden="true">
             <path d="M8 2h3v2h2v2h2v2h2v3h-2v2h-2v2h-2v2H8v-3h2v-2h2v-1H1V8h11V7h-2V5H8z"/>
@@ -68,6 +91,11 @@
 
     <section id="postcard" aria-label="Tu postal de Navidad" hidden>
       <canvas id="scene" role="img" aria-label="Una chispa dibuja un gatito de ojos verdes junto al árbol de Navidad. Nieva tras la ventana. El gatito despierta, juega con una esfera y maúlla mientras se escribe ¡Feliz Navidad!"></canvas>
+      <div id="interactions" hidden>
+        <button type="button" id="pet-cat" aria-label="Acariciar al gatito"></button>
+        <button type="button" id="pet-dog" aria-label="Acariciar al perrito"></button>
+      </div>
+      <span id="hint" hidden></span>
       <h2 id="dedication">
         <span class="sr-only" id="recipient"></span>
         <canvas id="letters" aria-hidden="true"></canvas>
@@ -79,10 +107,19 @@
           </svg>
           Volver
         </button>
+        <button type="button" class="quiet" id="change" aria-haspopup="dialog">Cambiar mascota</button>
       </div>
       <button type="button" id="skip" class="quiet">Saltar animación</button>
     </section>
     <span id="status" class="sr-only" role="status"></span>
   </main>
+  <dialog id="chooser" aria-labelledby="choice-title">
+    <form id="replace-pet" method="dialog">
+      <div class="actions">
+        <button class="quiet" type="button" id="cancel">Cancelar</button>
+        <button class="primary" type="submit" id="confirm">Cambiar</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

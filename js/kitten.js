@@ -150,8 +150,7 @@ function makeEyes(art) {
   };
 }
 
-function catGarland(art) {
-  const path = "M247 656 C282 742 524 733 580 677 M593 729 C519 784 321 837 239 766 M238 774 Q191 878 389 869 Q539 875 683 857";
+function catGarland(art, path = "M247 656 C282 742 524 733 580 677 M593 729 C519 784 321 837 239 766 M238 774 Q191 878 389 869 Q539 875 683 857") {
   const points = samplePath(path,42);
   const cable = art.layer(25,646,680,256,b => {
     b.line("#282425",9,path);
@@ -220,40 +219,43 @@ class CatAnimator {
     for (let t = 2.6; t < 57; t += 2.3 + 2.4*random()) this.blinks.push(t);
   }
 
-  draw(ctx, t) {
+  draw(ctx, t, {paired=false, react=0, watch=0, close=0, voice}={}) {
     const awake = span(t,5,5.9);
     const idle = Math.max(0,t-14);
     const yawn = pulse(t,5.25,5.94,6.07,6.5) + pulse(idle%21.7,13.2,13.94,14,14.7);
-    const mew = pulse(t,8.41,8.76,9.12,9.52);
+    const mew = Math.max(react, voice ?? pulse(t,8.41,8.76,9.12,9.52));
     const tap = pulse(t,8,8.53,8.68,9.35);
     const period = this.blinks.at(-1) + 1.1;
     const blink = this.blinks.reduce((v,at)=>Math.max(v,1-span(Math.abs(idle%period-at),.028,.157)),0);
     const peek = .13*pulse(t,4.85,5.26,5.37,5.82) + span(t,6.42,6.99);
-    const open = peek*(1-.97*blink)*(1-mew)*(1-.97*yawn)*(1-.87*pulse(t,12.7,12.91,13.04,13.28));
+    const open = (1-close)*peek*(1-.97*blink)*(1-mew)*(1-.97*yawn)*(1-.87*pulse(t,12.7,12.91,13.04,13.28));
     const look = pulse(t,6.72,7.33,8.35,9.04);
-    const tilt = .117*pulse(t,5.1,5.96,6,6.96) + .175*pulse(t,7,7.89,8.07,9.23)
+    const tilt = -.14*react+.07*watch+.117*pulse(t,5.1,5.96,6,6.96) + .175*pulse(t,7,7.89,8.07,9.23)
       - .19*pulse(t,9.08,9.93,10.2,11.15) + .08*pulse(t,11.8,12.58,13,14)
       + .094*Math.sin(idle*.86)*Math.sin(idle*.46) + .03*Math.sin(idle*1.63);
     const breath = awake*(Math.sin((t-5)*2.17)*.014 + .009*Math.sin((t-5)*3.33));
     const gaze = Math.sin(idle*.91) + .56*Math.sin(idle*1.59);
     ctx.save();
     ctx.translate(0,59);
-    this.tail(ctx,Math.max(5,t));
+    // En pareja la cola descansa en el extremo exterior. La pata que
+    // toca la esfera conserva su orientación.
+    if (paired) withPivot(ctx,418,0,0,()=>this.tail(ctx,Math.max(5,t)),-.75,1);
+    else this.tail(ctx,Math.max(5,t));
     withPivot(ctx,418,843,0,()=>this.body(ctx),1+breath*.35,1+breath);
     this.paw(ctx);
     withPivot(ctx,494,686,-.92*tap,()=>{
       withPivot(ctx,418,0,0,()=>this.paw(ctx),-1);
     });
-    withPivot(ctx,418,595,tilt,()=>{
+    withPivot(ctx,418,595,paired ? Math.min(.124,tilt) : tilt,()=>{
       ctx.translate(0,-breath*213-yawn*14);
       for (const side of [-1,1]) {
-        const twitch =  .12*pulse(t,5.1,5.55,5.6,6.14) + .18*pulse((idle+side*2.42+9)%9,4.7,4.86,4.88,5.25);
+        const twitch = .14*react + .12*pulse(t,5.1,5.55,5.6,6.14) + .18*pulse((idle+side*2.42+9)%9,4.7,4.86,4.88,5.25);
         withPivot(ctx,418,0,0,()=>{
           withPivot(ctx,271,327,twitch - .024*awake*Math.sin(t*2.65+side),()=>this.ear(ctx));
         },side);
       }
       this.head(ctx);
-      this.eyes(ctx,open,10*look + gaze*5.8,9*look - 4 + 2.8*Math.sin(idle*1.23));
+      this.eyes(ctx,open,10*Math.max(watch,look) + gaze*5.8,9*look - 4 + 2.8*Math.sin(idle*1.23));
       this.mouths[Math.round(17*Math.max(yawn,mew*.78))](ctx);
       for (const side of [-1,1]) {
         withPivot(ctx,418,0,0,()=>{
@@ -262,7 +264,8 @@ class CatAnimator {
       }
     },.91,1);
     withPivot(ctx,418,611,tilt*.34,()=>this.bow(ctx),.87,.87+breath);
-    this.lights(ctx,t);
+    if (paired) withPivot(ctx,418,0,0,()=>this.lights(ctx,t),-1);
+    else this.lights(ctx,t);
     ctx.restore();
   }
 }
