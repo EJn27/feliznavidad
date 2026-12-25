@@ -545,7 +545,7 @@ async function copyLink(url) {
 $("share").addEventListener("click", async () => {
   if (!finished) return;
   // Usar siempre el enlace público, incluso al abrir el archivo localmente.
-  const url = document.querySelector('link[rel="canonical"]').href;
+  const url = "https://ejn27.github.io/feliznavidad/?v=2026";
   const text = "🎄 ¡Tengo una pequeña sorpresa navideña para ti! 🎁";
   if (navigator.share) {
     try {
