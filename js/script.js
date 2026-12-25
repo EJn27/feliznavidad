@@ -519,6 +519,49 @@ $("sound").addEventListener("click", () => {
   refresh();
 });
 
+async function copyLink(url) {
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(url);
+      return true;
+    } catch { /* Intentar también la copia por selección. */ }
+  }
+  const field = document.createElement("textarea");
+  field.value = url;
+  field.readOnly = true;
+  field.className = "sr-only";
+  document.body.append(field);
+  try {
+    field.select();
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    field.remove();
+    $("share").focus({preventScroll:true});
+  }
+}
+
+$("share").addEventListener("click", async () => {
+  if (!finished) return;
+  // Usar siempre el enlace público, incluso al abrir el archivo localmente.
+  const url = document.querySelector('link[rel="canonical"]').href;
+  const text = "🎄 ¡Tengo una pequeña sorpresa navideña para ti! 🎁";
+  if (navigator.share) {
+    try {
+      await navigator.share({text, url});
+      return;
+    } catch (error) {
+      if (error.name === "AbortError") return;
+    }
+  }
+  const copied = await copyLink(url);
+  if (!finished) return;
+  const message = copied ? "Enlace copiado" : "Selecciona y copia el enlace";
+  interactions.showHint(copied ? message : url, copied ? 2600 : 12000, !copied);
+  $("status").textContent = message;
+});
+
 const field = $("name");
 field.addEventListener("input", () => field.setCustomValidity(""));
 $("form").addEventListener("submit", event => {

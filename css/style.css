@@ -377,3 +377,20 @@ main:has(#postcard:not([hidden])) {
   #ending { gap: 7px; }
   #postcard .quiet { padding-inline: 10px; font-size: 12px; }
 }
+#hint.selectable {
+  max-width: 95%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  user-select: all;
+}
+/* Conservar una fila de controles sin quitar altura a la postal. */
+@media (max-width: 440px) {
+  #ending { gap: 6px; }
+  #postcard #ending .quiet { padding-inline: 8px; gap: 5px; font-size: 12px; }
+  #ending svg { width: 16px; }
+}
+@media (max-width: 340px) {
+  #ending { gap: 5px; }
+  #postcard #ending .quiet { padding-inline: 5px; gap: 4px; }
+}

@@ -164,13 +164,18 @@ class PetInteractionManager {
     $("interactions").hidden=false;
     const touch=matchMedia("(pointer: coarse)").matches;
     const label=(touch ? "Toca a " : "Haz clic sobre ")+(this.poses.cat&&this.poses.dog ? "tus mascotas" : "tu mascota");
+    this.showHint(label,4300);
+    $("status").textContent=$("recipient").textContent+" "+label+". También puedes usar Tab y Enter.";
+  }
+  showHint(label,duration,selectable=false) {
+    clearTimeout(this.timer);
     const hint=$("hint");
     hint.textContent=label;
+    hint.classList.toggle("selectable",selectable);
     hint.style.top=($("sound").getBoundingClientRect().bottom-this.canvas.getBoundingClientRect().top+6)+"px";
-    hint.style.left=this.layout.portrait ? "50%" : "18%";
+    hint.style.left=this.layout.portrait || selectable ? "50%" : "18%";
     hint.hidden=false;
-    $("status").textContent=$("recipient").textContent+" "+label+". También puedes usar Tab y Enter.";
-    this.timer=setTimeout(()=>this.hideHint(),4300);
+    this.timer=setTimeout(()=>this.hideHint(),duration);
   }
   pick(event) {
     if($("interactions").hidden) return;
